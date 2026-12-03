@@ -1,3 +1,9 @@
+## 1.0.21 2026-12-03 <code at nfrastack dot com>
+
+   ### Added
+      - Bulwark 1.22.2
+
+
 ## 1.0.20 2026-11-28 <code at nfrastack dot com>
 
    ### Added
