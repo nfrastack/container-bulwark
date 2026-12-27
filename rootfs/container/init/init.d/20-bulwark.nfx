@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 20-bulwark
+manifest_version = 1
+run = sequential
+
+[step.bulwark-dirs-full]
+[if:${BULWARK_MODE,,}=*full*]
+op = create_folder
+path = ${SETTINGS_DATA_DIR},${ADMIN_STATE_DIR},${TELEMETRY_DATA_DIR},${VERSION_CHECK_DATA_DIR},${ADMIN_CONFIG_DIR},${BULWARK_LOG_PATH}
+owner = ${BULWARK_USER}:${BULWARK_GROUP}
+mode = 755
+on-fail = exit
+
+[step.bulwark-logrotate-file]
+[if:${BULWARK_MODE,,}=*full*]
+[if:${BULWARK_LOG_TYPE,,}=file]
+op = exec
+command = nfx log rotate --register --name bulwark --path ${BULWARK_LOG_PATH%/}/${BULWARK_LOG_FILE} --user ${BULWARK_USER} --group ${BULWARK_GROUP}
+timeout = 30s
+on-fail = warn
+
+[step.bulwark-logrotate-both]
+[if:${BULWARK_MODE,,}=*full*]
+[if:${BULWARK_LOG_TYPE,,}=both]
+op = exec
+command = nfx log rotate --register --name bulwark --path ${BULWARK_LOG_PATH%/}/${BULWARK_LOG_FILE} --user ${BULWARK_USER} --group ${BULWARK_GROUP}
+timeout = 30s
+on-fail = warn
+
+[step.bulwark-dirs-relay]
+[if:${BULWARK_MODE,,}=*relay*]
+op = create_folder
+path = ${PUSH_DATA_PATH},${RELAY_LOG_PATH}
+owner = ${RELAY_USER}:${RELAY_GROUP}
+mode = 755
+on-fail = exit
+
+[step.relay-logrotate-file]
+[if:${BULWARK_MODE,,}=*relay*]
+[if:${RELAY_LOG_TYPE,,}=file]
+op = exec
+command = nfx log rotate --register --name relay --path ${RELAY_LOG_PATH%/}/${RELAY_LOG_FILE} --user ${RELAY_USER} --group ${RELAY_GROUP}
+timeout = 30s
+on-fail = warn
+
+[step.relay-logrotate-both]
+[if:${BULWARK_MODE,,}=*relay*]
+[if:${RELAY_LOG_TYPE,,}=both]
+op = exec
+command = nfx log rotate --register --name relay --path ${RELAY_LOG_PATH%/}/${RELAY_LOG_FILE} --user ${RELAY_USER} --group ${RELAY_GROUP}
+timeout = 30s
+on-fail = warn
+
+# ---- lite mode: static webmail, node stopped, custom files, config ----
+[step.bulwark-stop-node-lite]
+[if:${BULWARK_MODE,,}=*lite*]
+op = service_stop
+name = 20-bulwark
+
+[step.bulwark-custom-webroot]
+[if:${BULWARK_MODE,,}=*lite*]
+op = custom_files
+src = ${CONTAINER_CUSTOM_PATH}
+dest = ${NGINX_WEBROOT}
+
+[step.bulwark-lite-symlink]
+[if:${BULWARK_MODE,,}=*lite*]
+[if:${SETUP_TYPE,,}=auto]
+[if:file:${BULWARK_CONFIG_PATH%/}/config.json=exists]
+op = symlink
+src = ${BULWARK_CONFIG_PATH%/}/config.json
+dest = ${NGINX_WEBROOT%/}/config.json
+on-fail = warn
+
+[step.bulwark-lite-generate]
+[if:${BULWARK_MODE,,}=*lite*]
+[if:${SETUP_TYPE,,}=auto]
+[if:file:${BULWARK_CONFIG_PATH%/}/config.json=missing]
+[if:file:${NGINX_WEBROOT%/}/config.json=missing]
+op = write_file
+file = ${NGINX_WEBROOT%/}/config.json
+owner = ${NGINX_USER}:${NGINX_GROUP}
+mode = 640
+text = {
+text =   "_comment": "Bulwark Lite nfrastack/bulwark configuration. Managed by the container (SETUP_TYPE=AUTO). Set SETUP_TYPE=MANUAL to edit.",
+text =   "appName": "${BULWARK_APP_NAME}",
+text =   "jmapServerUrl": "${BULWARK_JMAP_SERVER_URL}",
+text =   "allowCustomJmapEndpoint": ${BULWARK_ALLOW_CUSTOM_ENDPOINT,,},
+text =   "rememberMeEnabled": ${BULWARK_REMEMBER_ME,,},
+text =   "demoMode": ${BULWARK_DEMO_MODE,,},
+text =   "loginShowTotp": ${BULWARK_LOGIN_SHOW_TOTP,,},
+text =   "loginShowVersion": ${BULWARK_LOGIN_SHOW_VERSION,,}
+text = }
+on-fail = exit
+
+[step.bulwark-stop-node-relay]
+[if:${BULWARK_MODE,,}=*relay*]
+[if:${BULWARK_MODE,,}!=*full*]
+op = service_stop
+name = 20-bulwark
+
+[step.bulwark-custom-app]
+[if:${BULWARK_MODE,,}=*full*]
+op = custom_files
+src = ${CONTAINER_CUSTOM_PATH}
+dest = /app
+
+[step.bulwark-stop-relay]
+[if:${BULWARK_MODE,,}!=*relay*]
+op = service_stop
+name = 30-relay
+
+[step.bulwark-custom-scripts]
+op = custom_scripts
+dir = ${CONTAINER_CUSTOM_SCRIPTS_PATH}

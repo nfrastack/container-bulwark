@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[env]
+NODE_ENV = production
+PORT = ${RELAY_LISTEN_PORT}
+HOST = ${RELAY_LISTEN_IP}
+PUSH_DATA_DIR = ${PUSH_DATA_PATH}
+FCM_SERVICE_ACCOUNT_JSON = ${FCM_SERVICE_ACCOUNT_JSON}
+VAPID_PUBLIC_KEY = ${VAPID_PUBLIC_KEY}
+VAPID_PRIVATE_KEY = ${VAPID_PRIVATE_KEY}
+VAPID_SUBJECT = ${VAPID_SUBJECT}
+
+[service]
+manifest_version = 1
+command = node
+args = dist/server.js
+dir = /opt/relay
+user = ${RELAY_USER}
+name = relay
+version_from = file:/opt/relay/.relay-version
+
+[restart]
+restarts = 0
+forever = true
+fatal-exits =
+on-fatal-message = Relay stopped unexpectedly - check the config and container logs
+
+[log]
+type = ${RELAY_LOG_TYPE,,}
+path = ${RELAY_LOG_PATH%/}/${RELAY_LOG_FILE}
+prefix = [relay]

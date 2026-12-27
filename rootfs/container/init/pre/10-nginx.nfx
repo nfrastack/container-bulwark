@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = bulwark-nginx-gate
+manifest_version = 1
+
+[step.bulwark-nginx-site]
+op = env
+set = NGINX_SITE_ENABLED=bulwark
+set = NGINX_PROXY_URL=http://127.0.0.1:${BULWARK_LISTEN_PORT}
+
+[step.bulwark-nginx-lite]
+[if:${BULWARK_MODE,,}=*lite*]
+op = env
+set = ENABLE_NGINX=true
+set = NGINX_MODE=NORMAL
+
+[step.bulwark-nginx-full-proxy]
+[if:${BULWARK_MODE,,}=*full*]
+[if:${BULWARK_MODE,,}!=*lite*]
+op = env
+set = NGINX_MODE=PROXY
+
+[step.bulwark-nginx-relay-proxy]
+[if:${BULWARK_MODE,,}=*relay*]
+[if:${BULWARK_MODE,,}!=*lite*]
+[if:${BULWARK_MODE,,}!=*full*]
+op = env
+set = NGINX_MODE=PROXY
+
+[step.bulwark-nginx-off]
+[if:${BULWARK_MODE,,}!=*lite*]
+op = env
+set = ENABLE_NGINX=false

@@ -18,17 +18,16 @@ LABEL \
         org.opencontainers.image.licenses="MIT"
 
 ARG \
-    BULWARK_VERSION="1.21.2" \
+    BULWARK_VERSION="1.26.4" \
     BULWARK_REPO_URL="https://github.com/bulwarkmail/webmail" \
     BULWARK_RELAY_VERSION="main" \
     BULWARK_RELAY_REPO_URL="https://github.com/bulwarkmail/relay" \
     GIT_COMMIT="unknown" \
     NEXT_PUBLIC_BASE_PATH="" \
-    NEXT_PUBLIC_DEFAULT_LOCALE=""
+    NEXT_PUBLIC_DEFAULT_LOCALE="" \
+    BUILD_HEAP_MB="4096"
 
-COPY CHANGELOG.md /usr/src/container/CHANGELOG.md
-COPY LICENSE /usr/src/container/LICENSE
-COPY README.md /usr/src/container/README.md
+COPY CHANGELOG.md LICENSE README.md build-rules /usr/src/container/
 COPY build-assets /build-assets
 
 ENV \
@@ -36,60 +35,48 @@ ENV \
     IMAGE_REPO_URL="https://github.com/nfrastack/container-bulwark/"
 
 RUN echo "" && \
-    BUILD_ENV=" \
-                    10-nginx/BULWARK_MODE=FULL \
-                    10-nginx/BULWARK_LISTEN_PORT=3000 \
-                    10-nginx/ENABLE_NGINX=FALSE \
-                    10-nginx/NGINX_CREATE_SAMPLE_HTML=FALSE \
-                    10-nginx/NGINX_SITE_ENABLED=bulwark \
-                    10-nginx/NGINX_PROXY_URL="http://127.0.0.1:[env:BULWARK_LISTEN_PORT]" \
-               " && \
+    set -a && \
+    eval "$(nfx info)" && \
     BULWARK_BUILD_DEPS_ALPINE=" \
                                 git \
-                                nodejs \
-                                npm \
                              " && \
     BULWARK_RUN_DEPS_ALPINE=" \
-                                jq \
-                                moreutils \
-                                nodejs \
                              " && \
     BULWARK_BUILD_DEPS_DEBIAN=" \
                                 git \
-                                nodejs \
-                                npm \
                              " && \
     BULWARK_RUN_DEPS_DEBIAN=" \
-                                moreutils \
-                                nodejs \
                              " && \
-    source /container/base/functions/container/build && \
-    container_build_log image && \
+    nfx build log image && \
     \
-    create_user bulwark 2525 bulwark 2525 /dev/null && \
-    create_user relay 2526 relay 2526 /dev/null && \
-    package update && \
-    package upgrade && \
-    package install \
+    nfx user add --uid 2525 --gid 2525 --group bulwark --no-home --shell /sbin/nologin bulwark && \
+    nfx user add --uid 2526 --gid 2526 --group relay --no-home --shell /sbin/nologin relay && \
+    nfx package update && \
+    nfx package upgrade && \
+    nfx package install \
                         BULWARK_BUILD_DEPS \
                         BULWARK_RUN_DEPS \
                         && \
+    nfx package build node nodepkg && \
     \
-    clone_git_repo "${BULWARK_REPO_URL}" "${BULWARK_VERSION}" /usr/src/bulwark && \
+    nfx build repo clone "${BULWARK_REPO_URL}" "${BULWARK_VERSION}" /usr/src/bulwark && \
     cd /usr/src/bulwark && \
-    build_assets src /build-assets/bulwark/src /usr/src/bulwark && \
-    build_assets scripts /build-assets/bulwark/scripts && \
+    nfx build assets src /build-assets/bulwark/src /usr/src/bulwark && \
+    nfx build assets scripts /build-assets/bulwark/scripts && \
     export NEXT_TELEMETRY_DISABLED=1 && \
     export GIT_COMMIT="${GIT_COMMIT}" && \
     export NEXT_PUBLIC_BASE_PATH="${NEXT_PUBLIC_BASE_PATH}" && \
     export NEXT_PUBLIC_DEFAULT_LOCALE="${NEXT_PUBLIC_DEFAULT_LOCALE}" && \
-    npm ci && \
+    SENTRYCLI_SKIP_DOWNLOAD=1 npm ci && \
     rm -rf "app/api/dev-jmap" && \
     find . -path ./node_modules -prune -o \
         \( -name __tests__ -o -name "*.test.ts" -o -name "*.test.tsx" \) \
         -prune -exec rm -rf {} + && \
-    \
-    npx next build --webpack && \
+    node scripts/build-pst-worker.mjs && \
+    node scripts/build-store-worker.mjs && \
+    node scripts/build-plugin-sandbox.mjs && \
+    NODE_OPTIONS="--max-old-space-size=${BUILD_HEAP_MB} ${NODE_OPTIONS}" npx next build --webpack && \
+    node scripts/standalone-guard.mjs && \
     mkdir -p /app && \
     cp -aR public /app/ && \
     cp -aR .next/standalone/. /app/ && \
@@ -100,18 +87,20 @@ RUN echo "" && \
     cp -a .env.example /container/data/bulwark/env.example && \
     chown -R bulwark:bulwark /app && \
     export CI=true && \
-    LITE_TARGET=static npm run build:lite && \
+    NODE_OPTIONS="--max-old-space-size=${BUILD_HEAP_MB} ${NODE_OPTIONS}" LITE_TARGET=static npm run build:lite && \
     mkdir -p /www/html && \
     cp -aR out/. /www/html/ && \
     rm -f /www/html/config.json && \
     echo "${BULWARK_VERSION}" > /www/html/.bulwark-version && \
     chown -R nginx:www-data /www/html && \
-    container_build_log add "Bulwark Webmail" "${BULWARK_VERSION}" "${BULWARK_REPO_URL}" && \
+    nfx build log add "Bulwark Webmail" "${BULWARK_VERSION}" "${BULWARK_REPO_URL}" && \
     \
-    clone_git_repo "${BULWARK_RELAY_REPO_URL}" "${BULWARK_RELAY_VERSION}" /usr/src/relay && \
+    nfx build repo clone "${BULWARK_RELAY_REPO_URL}" "${BULWARK_RELAY_VERSION}" /usr/src/relay && \
     cd /usr/src/relay && \
-    build_assets src /build-assets/relay/src /usr/src/relay && \
-    build_assets scripts /build-assets/relay/scripts && \
+    nfx build assets src /build-assets/relay/src /usr/src/relay && \
+    nfx build assets scripts /build-assets/relay/scripts && \
+    RELAY_RESOLVED="$(git -C /usr/src/relay describe --tags --always 2>/dev/null || git -C /usr/src/relay rev-parse --short HEAD 2>/dev/null || echo "${BULWARK_RELAY_VERSION}")" && \
+    echo "relay ${BULWARK_RELAY_VERSION} built from ${RELAY_RESOLVED}" && \
     npm ci --no-audit --no-fund && \
     npx tsc && \
     mkdir -p /opt/relay && \
@@ -119,14 +108,14 @@ RUN echo "" && \
     cd /opt/relay && \
     npm ci --omit=dev --no-audit --no-fund && \
     npm cache clean --force && \
-    echo "${BULWARK_RELAY_VERSION}" > /opt/relay/.relay-version && \
+    echo "${RELAY_RESOLVED}" > /opt/relay/.relay-version && \
     chown -R relay:relay /opt/relay && \
-    cd /usr/src/bulwark && \
-    container_build_log add "Bulwark Relay" "${BULWARK_RELAY_VERSION}" "${BULWARK_RELAY_REPO_URL}" && \
+    nfx build log add "Bulwark Relay" "${RELAY_RESOLVED}" "${BULWARK_RELAY_REPO_URL}" && \
     \
-    package remove \
+    nfx package remove \
                     BULWARK_BUILD_DEPS \
                     && \
-    package cleanup
+    nfx package cleanup && \
+    nfx build sbom snapshot
 
 COPY rootfs /

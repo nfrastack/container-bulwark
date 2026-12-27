@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - distro: alpine
-            distro_variant: 3.24
+            distro_variant: 3.25
             latest: true
     uses: nfrastack/gha/.github/workflows/container-build_generic.yml@main
     with:
@@ -31,6 +31,7 @@ jobs:
       include_variant_tag: false
       latest: ${{ matrix.latest }}
       base_image_version: ${{ matrix.base_image_version || '' }}
+      harden: true
     secrets: inherit
   cleanup:
     needs: [ build ]

@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[env]
+BULWARK_TELEMETRY = ${BULWARK_TELEMETRY}
+HOSTNAME = 0.0.0.0
+NEXT_TELEMETRY_DISABLED = 1
+NODE_ENV = production
+PORT = ${BULWARK_LISTEN_PORT}
+SETTINGS_DATA_DIR = ${SETTINGS_DATA_DIR}
+ADMIN_CONFIG_DIR = ${ADMIN_CONFIG_DIR}
+ADMIN_STATE_DIR = ${ADMIN_STATE_DIR}
+TELEMETRY_DATA_DIR = ${TELEMETRY_DATA_DIR}
+VERSION_CHECK_DATA_DIR = ${VERSION_CHECK_DATA_DIR}
+
+[service]
+manifest_version = 1
+command = node
+args = server.js
+dir = /app
+user = ${BULWARK_USER}
+name = bulwark
+version_from = file:/app/.bulwark-version
+
+[restart]
+restarts = 0
+forever = true
+fatal-exits =
+on-fatal-message = Bulwark stopped unexpectedly - check the config and container logs
+
+[log]
+type = ${BULWARK_LOG_TYPE,,}
+path = ${BULWARK_LOG_PATH%/}/${BULWARK_LOG_FILE}
+prefix = [bulwark]
